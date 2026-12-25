@@ -1,0 +1,36 @@
+# Local development services (optional): PostgreSQL + Mailpit.
+#
+#   docker compose -f docker-compose.dev.yml up -d
+#
+# Then in .env:
+#   DATABASE_URL=postgresql://certapp:certapp@localhost:5432/certapp
+#   MAIL_BACKEND=smtp
+#   MAIL_SERVER=localhost
+#   MAIL_PORT=1025
+#   MAIL_USE_TLS=False
+#
+# Mailpit catches every email the app sends: open http://localhost:8025
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: certapp
+      POSTGRES_PASSWORD: certapp
+      POSTGRES_DB: certapp
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U certapp"]
+      interval: 5s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "127.0.0.1:1025:1025"   # SMTP
+      - "127.0.0.1:8025:8025"   # web inbox
+
+volumes:
+  pgdata:

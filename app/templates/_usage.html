@@ -1,0 +1,12 @@
+<div class="usage-grid">
+    <div>
+        <div class="usage-label">Certificates this month</div>
+        <div class="usage-value">{{ usage.certs_used }} / {{ usage.certs_limit }}</div>
+        <progress class="meter" max="100" value="{{ usage.certs_pct }}">{{ usage.certs_pct }}%</progress>
+    </div>
+    <div>
+        <div class="usage-label">Storage</div>
+        <div class="usage-value">{{ usage.storage_mb }} MB / {{ usage.storage_limit_mb }} MB</div>
+        <progress class="meter" max="100" value="{{ usage.storage_pct }}">{{ usage.storage_pct }}%</progress>
+    </div>
+</div>

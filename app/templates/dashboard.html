@@ -1,63 +1,87 @@
 {% extends "base.html" %}
-{% block title %}Dashboard — CertIssuer{% endblock %}
+{% block title %}Dashboard — {{ app_name }}{% endblock %}
 
 {% block content %}
-<!--
-  dashboard.html — User's certificate batch listing
-  ===================================================
-  Shows all batches created by the current user.
-  Each batch links to its detail page.
--->
+{% set status_labels = {
+    'draft': ('Draft', 'badge-muted'),
+    'queued': ('Queued', 'badge-info'),
+    'processing': ('Generating', 'badge-info'),
+    'done': ('Ready', 'badge-success'),
+    'failed': ('Failed', 'badge-danger'),
+} %}
 <div class="dashboard">
     <div class="page-header">
-        <h1>Your Certificate Batches</h1>
-        <div style="display:flex;gap:0.5rem;">
-            <a href="{{ url_for('certificates.dashboard') }}" class="btn">Refresh</a>
-            <a href="{{ url_for('certificates.upload') }}" class="btn btn-primary">
-                + New Batch
-            </a>
-        </div>
+        <h1>Your certificate batches</h1>
+        <a href="{{ url_for('certificates.upload') }}" class="btn btn-primary">+ New batch</a>
     </div>
 
-    {% if batches %}
+    <section class="card compact">{% include "_usage.html" %}</section>
+
+    <form method="GET" class="search-bar" role="search">
+        <label class="sr-only" for="q">Search batches</label>
+        <input type="search" id="q" name="q" value="{{ q }}" placeholder="Search batches by name">
+        <button type="submit" class="btn">Search</button>
+        {% if q %}<a class="btn" href="{{ url_for('certificates.dashboard') }}">Clear</a>{% endif %}
+    </form>
+
+    {% if rows %}
+        <div class="table-wrap">
         <table class="data-table">
             <thead>
                 <tr>
-                    <th>Batch ID</th>
-                    <th>Template</th>
+                    <th>Batch</th>
+                    <th>Status</th>
                     <th>Certificates</th>
                     <th>Created</th>
-                    <th>Actions</th>
+                    <th><span class="sr-only">Actions</span></th>
                 </tr>
             </thead>
             <tbody>
-                {% for batch in batches %}
+                {% for batch, count in rows %}
+                {% set label, badge = status_labels.get(batch.status, (batch.status, 'badge-muted')) %}
                 <tr>
-                    <td class="mono">{{ batch.id | string | truncate(8, True, '') }}</td>
-                    <td>{{ batch.template_filename }}</td>
-                    <td>{{ batch.certificates.count() }}</td>
-                    <td>{{ batch.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
                     <td>
-                        <a href="{{ url_for('certificates.view_batch', batch_id=batch.id) }}"
-                           class="btn btn-small">View</a>
-                        <form method="POST"
-                              action="{{ url_for('certificates.delete_batch', batch_id=batch.id) }}"
-                              style="display:inline;"
-                              onsubmit="return confirm('Delete all certificate files in this batch? Verification records will be preserved.')">
+                        <strong>{{ batch.display_name }}</strong>
+                        <div class="muted small">{{ batch.template_filename }}</div>
+                    </td>
+                    <td><span class="badge {{ badge }}">{{ label }}</span></td>
+                    <td>
+                        {% if batch.is_active %}{{ batch.progress_done }} / {{ batch.progress_total }}
+                        {% else %}{{ count }}{% endif %}
+                    </td>
+                    <td><time datetime="{{ batch.created_at.isoformat() }}">{{ batch.created_at.strftime('%d %b %Y, %H:%M') }}</time></td>
+                    <td class="actions">
+                        {% if batch.status == 'draft' %}
+                            <a href="{{ url_for('certificates.edit_batch', batch_id=batch.id) }}" class="btn btn-small btn-primary">Continue</a>
+                        {% elif batch.is_active or batch.status == 'failed' %}
+                            <a href="{{ url_for('certificates.progress_page', batch_id=batch.id) }}" class="btn btn-small">{{ 'Details' if batch.status == 'failed' else 'Progress' }}</a>
+                        {% else %}
+                            <a href="{{ url_for('certificates.view_batch', batch_id=batch.id) }}" class="btn btn-small">View</a>
+                        {% endif %}
+                        {% if not batch.is_active %}
+                        <form method="POST" action="{{ url_for('certificates.delete_batch', batch_id=batch.id) }}"
+                              class="inline-form"
+                              data-confirm="{{ 'Delete this draft?' if batch.status == 'draft' else 'Delete all certificate files in this batch? Certificates will still verify by their ID.' }}">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <button type="submit" class="btn btn-small btn-danger">Delete</button>
                         </form>
+                        {% endif %}
                     </td>
                 </tr>
                 {% endfor %}
             </tbody>
         </table>
+        </div>
+        {% set endpoint = 'certificates.dashboard' %}{% set endpoint_args = {} %}
+        {% include "_pagination.html" %}
+    {% elif q %}
+        <div class="empty-state"><p>No batches match “{{ q }}”.</p></div>
     {% else %}
         <div class="empty-state">
-            <p>You haven't created any certificate batches yet.</p>
-            <a href="{{ url_for('certificates.upload') }}" class="btn btn-primary">
-                Create your first batch
-            </a>
+            <h2>Create your first batch</h2>
+            <p>Upload a certificate design and a spreadsheet of names — we'll generate a personalised,
+               verifiable certificate for every row.</p>
+            <a href="{{ url_for('certificates.upload') }}" class="btn btn-primary">Get started</a>
         </div>
     {% endif %}
 </div>

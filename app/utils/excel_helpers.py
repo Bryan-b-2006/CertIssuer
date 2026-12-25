@@ -1,106 +1,111 @@
 """
-utils/excel_helpers.py — Excel file processing
-================================================
-Handles reading an uploaded .xlsx file, extracting a single column
-of participant names, and validating the data.
-
-SECURITY & ROBUSTNESS NOTES:
-- We use openpyxl (read_only=True) to stream rows without loading
-  the entire workbook into memory.
-- Maximum row count is enforced to prevent resource exhaustion.
-- Each name is stripped of whitespace and validated for length.
-- Empty names are silently skipped (they are not errors, just
-  blank rows).
+utils/excel_helpers.py — Read participant data from .xlsx or .csv
+==================================================================
+`read_table` returns (headers, rows) with every cell converted to a
+display string.  Reading stops after max_rows data rows; `truncated`
+tells the caller there were more.
 """
 
-import logging
-from typing import List, Tuple
+import csv
+import io
+import datetime as dt
+from dataclasses import dataclass
 
-import openpyxl
-from flask import current_app
-
-logger = logging.getLogger(__name__)
+import openpyxl  # uses defusedxml automatically when installed
 
 
-def get_column_headers(file_path: str) -> List[str]:
-    """
-    Return the list of column headers (first row) from the first
-    worksheet of the given .xlsx file.
+@dataclass
+class Table:
+    headers: list[str]
+    rows: list[list[str]]
+    truncated: bool
 
-    Used to let the user pick which column contains names.
-    """
-    wb = openpyxl.load_workbook(file_path, read_only=True, data_only=True)
-    ws = wb.active
+
+def _to_text(value) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return "Yes" if value else "No"
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    if isinstance(value, dt.datetime):
+        if value.time() == dt.time(0, 0):
+            return value.strftime("%Y-%m-%d")
+        return value.strftime("%Y-%m-%d %H:%M")
+    if isinstance(value, dt.date):
+        return value.strftime("%Y-%m-%d")
+    return str(value).strip()
+
+
+def _normalise_headers(raw: list, max_columns: int) -> list[str]:
     headers = []
-    for row in ws.iter_rows(min_row=1, max_row=1, values_only=True):
-        headers = [str(cell) if cell is not None else "" for cell in row]
-    wb.close()
+    for i, cell in enumerate(raw[:max_columns]):
+        text = _to_text(cell)[:100]
+        headers.append(text or f"Column {i + 1}")
+    # Drop trailing auto-named empty columns.
+    while headers and headers[-1] == f"Column {len(headers)}" and not _to_text(raw[len(headers) - 1]):
+        headers.pop()
     return headers
 
 
-def extract_names(
-    file_path: str,
-    column_index: int,
-) -> Tuple[List[str], List[str]]:
-    """
-    Extract participant names from *column_index* (0-based) of
-    the first worksheet.
+def _read_xlsx(path: str, max_rows: int, max_columns: int) -> Table:
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    try:
+        ws = wb.active
+        iterator = ws.iter_rows(values_only=True)
+        first = next(iterator, None)
+        if first is None:
+            return Table([], [], False)
+        headers = _normalise_headers(list(first), max_columns)
+        rows, truncated = [], False
+        for row in iterator:
+            values = [_to_text(v) for v in row[: len(headers)]]
+            if not any(values):
+                continue
+            if len(rows) >= max_rows:
+                truncated = True
+                break
+            rows.append(values)
+        return Table(headers, rows, truncated)
+    finally:
+        wb.close()
 
-    Returns:
-        (valid_names, warnings)
 
-    Validation rules:
-    - Skip the header row (row 1).
-    - Strip whitespace from each cell.
-    - Skip empty cells.
-    - Reject names longer than MAX_NAME_LENGTH.
-    - Enforce MAX_BATCH_SIZE total rows.
+def _decode(data: bytes) -> str:
+    for encoding in ("utf-8-sig", "cp1252", "latin-1"):
+        try:
+            return data.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    return data.decode("utf-8", errors="replace")
 
-    WHY these limits?
-    - Extremely long names could break image rendering or be used
-      for injection.
-    - A huge row count could exhaust memory or disk space when
-      generating certificate images.
-    """
-    max_rows = current_app.config["MAX_BATCH_SIZE"]
-    max_name_len = current_app.config["MAX_NAME_LENGTH"]
 
-    wb = openpyxl.load_workbook(file_path, read_only=True, data_only=True)
-    ws = wb.active
-
-    names: List[str] = []
-    warnings: List[str] = []
-    row_num = 0
-
-    for row in ws.iter_rows(min_row=2, values_only=True):  # skip header
-        row_num += 1
-
-        if row_num > max_rows:
-            warnings.append(
-                f"Stopped after {max_rows} rows (batch size limit)."
-            )
+def _read_csv(path: str, max_rows: int, max_columns: int) -> Table:
+    with open(path, "rb") as fh:
+        text = _decode(fh.read())
+    sample = text[:4096]
+    try:
+        dialect = csv.Sniffer().sniff(sample, delimiters=",;\t|")
+    except csv.Error:
+        dialect = csv.excel
+    reader = csv.reader(io.StringIO(text), dialect)
+    first = next(reader, None)
+    if first is None:
+        return Table([], [], False)
+    headers = _normalise_headers(first, max_columns)
+    rows, truncated = [], False
+    for row in reader:
+        values = [_to_text(v) for v in row[: len(headers)]]
+        if not any(values):
+            continue
+        if len(rows) >= max_rows:
+            truncated = True
             break
+        rows.append(values)
+    return Table(headers, rows, truncated)
 
-        # Safely get the cell value at the chosen column
-        if column_index >= len(row):
-            continue
-        cell_value = row[column_index]
-        if cell_value is None:
-            continue
 
-        name = str(cell_value).strip()
-        if not name:
-            continue
-
-        if len(name) > max_name_len:
-            warnings.append(
-                f"Row {row_num + 1}: name too long ({len(name)} chars), skipped."
-            )
-            continue
-
-        names.append(name)
-
-    wb.close()
-
-    logger.info("Extracted %d names from Excel file.", len(names))
-    return names, warnings
+def read_table(path: str, max_rows: int, max_columns: int = 50) -> Table:
+    if path.lower().endswith(".csv"):
+        return _read_csv(path, max_rows, max_columns)
+    return _read_xlsx(path, max_rows, max_columns)

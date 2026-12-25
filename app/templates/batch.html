@@ -1,57 +1,131 @@
 {% extends "base.html" %}
-{% block title %}Batch Details — CertIssuer{% endblock %}
+{% block title %}{{ batch.display_name }} — {{ app_name }}{% endblock %}
 
 {% block content %}
-<!--
-  batch.html — Certificate batch detail view
-  ============================================
-  Lists every certificate in the batch with download links
-  and verification codes.
--->
+{% set email_labels = {
+    'none': ('—', ''), 'queued': ('Queued', 'badge-info'),
+    'sent': ('Sent', 'badge-success'), 'failed': ('Failed', 'badge-danger'),
+} %}
 <div class="batch-container">
-    <h1>Batch Details</h1>
-    <div class="batch-meta">
-        <p><strong>Batch ID:</strong> <span class="mono">{{ batch.id }}</span></p>
-        <p><strong>Template:</strong> {{ batch.template_filename }}</p>
-        <p><strong>Created:</strong> {{ batch.created_at.strftime('%Y-%m-%d %H:%M UTC') }}</p>
-        <p><strong>Total Certificates:</strong> {{ certificates | length }}</p>
+    <div class="page-header">
+        <div>
+            <h1>{{ batch.display_name }}</h1>
+            <p class="muted">
+                {{ stats.total }} certificate{{ '' if stats.total == 1 else 's' }}
+                &middot; {{ batch.output_format | upper }}
+                &middot; created {{ batch.created_at.strftime('%d %b %Y') }}
+                {% if stats.revoked %}&middot; {{ stats.revoked }} revoked{% endif %}
+            </p>
+        </div>
+        <a href="{{ url_for('certificates.dashboard') }}" class="btn">&larr; Dashboard</a>
     </div>
 
-    {% if certificates %}
-        <table class="data-table">
-            <thead>
-                <tr>
-                    <th>#</th>
-                    <th>Participant Name</th>
-                    <th>Verification Code</th>
-                    <th>Actions</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for cert in certificates %}
-                <tr>
-                    <td>{{ loop.index }}</td>
-                    <td>{{ cert.participant_name }}</td>
-                    <td class="mono">
-                        <a href="{{ url_for('verify.verify_certificate', code=cert.verification_code) }}"
-                           target="_blank">
-                            {{ cert.verification_code }}
-                        </a>
-                    </td>
-                    <td>
-                        <a href="{{ url_for('certificates.download_certificate', cert_id=cert.id) }}"
-                           class="btn btn-small">Download</a>
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    {% else %}
-        <p>No certificates in this batch.</p>
+    <div class="toolbar">
+        <a href="{{ url_for('certificates.download_zip', batch_id=batch.id) }}" class="btn btn-primary">Download all (ZIP)</a>
+        <a href="{{ url_for('certificates.export_csv', batch_id=batch.id) }}" class="btn">Export CSV</a>
+        {% if stats.with_email %}
+        <form method="POST" action="{{ url_for('certificates.email_batch', batch_id=batch.id) }}" class="inline-form"
+              data-confirm="Email certificates to every recipient who hasn't received one yet?">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            {% if stats.failed %}<input type="hidden" name="include_failed" value="1">{% endif %}
+            <button type="submit" class="btn">Email recipients</button>
+        </form>
+        {% endif %}
+        <details class="dropdown">
+            <summary class="btn">More</summary>
+            <div class="dropdown-menu">
+                <form method="POST" action="{{ url_for('certificates.revoke_batch', batch_id=batch.id) }}"
+                      data-confirm="Revoke every certificate in this batch? Verification will show them as revoked.">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="text" name="reason" maxlength="300" placeholder="Reason (optional)" aria-label="Revocation reason">
+                    <button type="submit" class="btn btn-small btn-danger">Revoke all</button>
+                </form>
+                <form method="POST" action="{{ url_for('certificates.delete_batch', batch_id=batch.id) }}"
+                      data-confirm="Delete all certificate files in this batch? Certificates will still verify by their ID.">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-small btn-danger">Delete files</button>
+                </form>
+            </div>
+        </details>
+    </div>
+
+    {% if stats.with_email %}
+    <p class="muted small">
+        Email: {{ stats.sent }} sent{% if stats.queued %}, {{ stats.queued }} sending{% endif %}{% if stats.failed %}, {{ stats.failed }} failed{% endif %}
+        of {{ stats.with_email }} with an address.
+        {% if config.MAIL_BACKEND != 'smtp' %}<span class="badge badge-warning" title="Set MAIL_BACKEND=smtp to deliver real email">dev mail mode: {{ config.MAIL_BACKEND }}</span>{% endif %}
+    </p>
     {% endif %}
 
-    <div class="batch-actions">
-        <a href="{{ url_for('certificates.dashboard') }}" class="btn">← Back to Dashboard</a>        <a href="{{ url_for('certificates.download_zip', batch_id=batch.id) }}"
-           class="btn btn-primary">Download All (ZIP)</a>    </div>
+    <form method="GET" class="search-bar" role="search">
+        <label class="sr-only" for="q">Search recipients</label>
+        <input type="search" id="q" name="q" value="{{ q }}" placeholder="Search recipients">
+        <button type="submit" class="btn">Search</button>
+        {% if q %}<a class="btn" href="{{ url_for('certificates.view_batch', batch_id=batch.id) }}">Clear</a>{% endif %}
+    </form>
+
+    {% if certificates %}
+    <div class="table-wrap">
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Recipient</th>
+                <th>Certificate ID</th>
+                <th>Email</th>
+                <th><span class="sr-only">Actions</span></th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for cert in certificates %}
+            {% set elabel, ebadge = email_labels.get(cert.email_status, ('—', '')) %}
+            <tr class="{{ 'revoked' if cert.is_revoked }}">
+                <td>
+                    <strong>{{ cert.participant_name }}</strong>
+                    {% if cert.is_revoked %}<span class="badge badge-danger" title="{{ cert.revoked_reason or '' }}">Revoked</span>{% endif %}
+                    {% if cert.fields and cert.fields | length > 1 %}<div class="muted small">{{ cert.fields[1:] | join(' · ') }}</div>{% endif %}
+                </td>
+                <td class="mono small">
+                    <a href="{{ url_for('public.certificate_page', code=cert.verification_code) }}" target="_blank" rel="noopener">{{ cert.verification_code | string | truncate(13, True, '…') }}</a>
+                </td>
+                <td>
+                    {% if cert.recipient_email %}
+                        <div class="small">{{ cert.recipient_email }}</div>
+                        {% if ebadge %}<span class="badge {{ ebadge }}" title="{{ cert.email_error or '' }}">{{ elabel }}</span>{% endif %}
+                    {% else %}<span class="muted">—</span>{% endif %}
+                </td>
+                <td class="actions">
+                    <a href="{{ url_for('certificates.download_certificate', cert_id=cert.id) }}" class="btn btn-small">Download</a>
+                    {% if cert.recipient_email and not cert.is_revoked %}
+                    <form method="POST" action="{{ url_for('certificates.email_certificate', cert_id=cert.id) }}" class="inline-form">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-small">{{ 'Resend' if cert.email_status in ('sent', 'failed') else 'Email' }}</button>
+                    </form>
+                    {% endif %}
+                    {% if cert.is_revoked %}
+                    <form method="POST" action="{{ url_for('certificates.unrevoke_certificate', cert_id=cert.id) }}" class="inline-form">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-small">Restore</button>
+                    </form>
+                    {% else %}
+                    <form method="POST" action="{{ url_for('certificates.revoke_certificate', cert_id=cert.id) }}" class="inline-form"
+                          data-confirm="Revoke the certificate for {{ cert.participant_name }}?" data-prompt-reason>
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="reason" value="">
+                        <button type="submit" class="btn btn-small btn-danger">Revoke</button>
+                    </form>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    {% set endpoint = 'certificates.view_batch' %}{% set endpoint_args = {'batch_id': batch.id} %}
+    {% include "_pagination.html" %}
+    {% elif q %}
+        <div class="empty-state"><p>No recipients match “{{ q }}”.</p></div>
+    {% else %}
+        <div class="empty-state"><p>No certificates in this batch.</p></div>
+    {% endif %}
 </div>
 {% endblock %}

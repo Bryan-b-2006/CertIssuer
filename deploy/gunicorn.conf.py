@@ -7,7 +7,8 @@
 # WHY these settings?
 # - workers = (2 × CPU cores) + 1 is a good baseline for I/O-bound apps.
 # - bind to localhost:8000 because Nginx handles external connections.
-# - timeout = 120 gives time for large batch generation.
+# - Certificate generation runs in the separate worker (flask worker), so
+#   web requests are short; timeout only guards stuck requests and ZIP downloads.
 # - accesslog/errorlog go to stdout so systemd/journalctl captures them.
 # ============================================================================
 
@@ -26,13 +27,12 @@ workers = int(os.environ.get("GUNICORN_WORKERS", "2"))
 threads = int(os.environ.get("GUNICORN_THREADS", "2"))
 
 # ── Worker class ────────────────────────────────────────────────────
-# 'sync' is the default and simplest.  Good for this app since
-# certificate generation is CPU-bound (Pillow), not async I/O.
+# 'sync' is the default and simplest; heavy rendering happens in the
+# background worker, not in web requests.
 worker_class = "sync"
 
 # ── Timeout ─────────────────────────────────────────────────────────
 # Seconds before a worker is killed and restarted.
-# 120s allows batch generation of up to 300 certificates.
 timeout = 120
 graceful_timeout = 30
 keepalive = 5

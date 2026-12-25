@@ -1,0 +1,10 @@
+<dl class="verify-details">
+    <dt>Recipient</dt><dd>{{ certificate.participant_name }}</dd>
+    <dt>Awarded for</dt><dd>{{ certificate.batch.display_name }}</dd>
+    <dt>Issued by</dt>
+    <dd>{{ certificate.owner.issuer_name }}
+        {% if certificate.owner.email_verified %}<span class="badge badge-success" title="The issuer has confirmed their email address">verified issuer</span>{% endif %}
+    </dd>
+    <dt>Issued on</dt><dd>{{ certificate.created_at.strftime('%d %B %Y') }}</dd>
+    <dt>Certificate ID</dt><dd class="mono">{{ certificate.verification_code }}</dd>
+</dl>

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Report abuse — {{ app_name }}{% endblock %}
+
+{% block content %}
+<article class="legal">
+    <h1>Report a fake or abusive certificate</h1>
+    <p>If a certificate on {{ app_name }} impersonates an organisation, misrepresents a qualification, or contains
+       your personal data without permission, tell us and we will investigate.</p>
+    <p>Email <a href="mailto:{{ support_email }}?subject=Abuse%20report">{{ support_email }}</a> with:</p>
+    <ul>
+        <li>the certificate ID or the link to its page;</li>
+        <li>what is wrong with it;</li>
+        <li>if you represent an affected organisation, how we can confirm that.</li>
+    </ul>
+    <p>Remember: the "Issued by" name on a verification page is chosen by the issuer. A <em>verified issuer</em> badge
+       only means the issuer confirmed an email address, not that they are affiliated with any organisation.</p>
+</article>
+{% endblock %}

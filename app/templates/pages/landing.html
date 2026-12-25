@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}{{ app_name }}: verifiable certificates in minutes{% endblock %}
+
+{% block content %}
+<section class="hero">
+    <h1>Personalised, verifiable certificates in minutes</h1>
+    <p>Upload your certificate design and a spreadsheet of names. {{ app_name }} creates one certificate
+       per person, emails it to them, and gives each one a QR code that anyone can scan to confirm it is genuine.</p>
+    <div class="hero-actions">
+        <a href="{{ url_for('auth.register') }}" class="btn btn-primary">Create a free account</a>
+        <a href="{{ url_for('verify.verify_page') }}" class="btn">Verify a certificate</a>
+    </div>
+</section>
+
+<ol class="how-it-works">
+    <li><strong>Upload</strong> a PNG or JPEG design and an Excel or CSV file with one row per recipient.</li>
+    <li><strong>Design</strong>: drag the name, course, date or any other column onto the certificate.</li>
+    <li><strong>Generate</strong> hundreds of certificates as PNG or PDF, then download a ZIP or email them out.</li>
+</ol>
+
+<div class="feature-grid">
+    <div class="card"><h3>Tamper-evident</h3><p>Every certificate gets a unique ID and QR code. Its public page shows who issued it, and whether it has been revoked.</p></div>
+    <div class="card"><h3>Multiple fields</h3><p>Place up to {{ config.MAX_FIELDS }} text fields, each with its own font, size, colour and alignment. Long names shrink to fit.</p></div>
+    <div class="card"><h3>Email delivery</h3><p>Add an email column and send every recipient their certificate with a shareable link.</p></div>
+    <div class="card"><h3>Share-ready</h3><p>Recipients get a page they can share or add to their LinkedIn profile in one click.</p></div>
+</div>
+
+<section class="verify-form card">
+    <h3>Have a certificate to check?</h3>
+    <form method="GET" action="{{ url_for('verify.verify_page') }}">
+        <div class="form-group">
+            <label for="code">Certificate ID</label>
+            <input type="text" id="code" name="code" required maxlength="64" placeholder="e.g. 3fa85f64-5717-4562-b3fc-2c963f66afa6">
+        </div>
+        <button type="submit" class="btn btn-primary">Verify</button>
+    </form>
+</section>
+{% endblock %}

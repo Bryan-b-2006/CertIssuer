@@ -1,143 +1,97 @@
 """
-utils/file_helpers.py — Safe file-handling utilities
-=====================================================
-Every function here is designed to prevent common file-handling
-vulnerabilities:
-- Path traversal (../../etc/passwd)
-- Unrestricted file upload (uploading .exe disguised as .png)
-- Denial-of-service via huge files
-
-PRINCIPLES:
-1. NEVER use a user-supplied filename on disk.
-2. Always generate filenames internally (UUID).
-3. Always validate MIME type with magic bytes, not just extension.
-4. Always enforce size limits BEFORE writing to disk.
+utils/file_helpers.py — Upload validation
+==========================================
+Rules:
+1. Never use a user-supplied filename on disk.
+2. Check extension AND content (magic bytes / real parsing).
+3. Enforce byte, pixel and decompressed-size limits before heavy work.
 """
 
+import io
 import os
-import uuid
+import zipfile
 import logging
 
+from PIL import Image, UnidentifiedImageError
 from werkzeug.utils import secure_filename
 
 logger = logging.getLogger(__name__)
 
-# ── Allowed MIME types ──────────────────────────────────────────────
-ALLOWED_IMAGE_EXTENSIONS = {"png"}
-ALLOWED_EXCEL_EXTENSIONS = {"xlsx"}
+IMAGE_EXTENSIONS = {"png", "jpg", "jpeg"}
+DATA_EXTENSIONS = {"xlsx", "csv"}
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+JPEG_MAGIC = b"\xff\xd8\xff"
+ZIP_MAGIC = b"PK\x03\x04"
 
 
-def allowed_image(filename: str) -> bool:
+class UploadError(ValueError):
+    """User-facing validation error."""
+
+
+def extension(filename: str) -> str:
+    return filename.rsplit(".", 1)[1].lower() if filename and "." in filename else ""
+
+
+def display_filename(filename: str) -> str:
+    """Sanitised original filename, only ever used for display."""
+    return (secure_filename(filename) or "template")[:255]
+
+
+def load_template_image(data: bytes, max_pixels: int, min_side: int) -> Image.Image:
     """
-    Check that *filename* has a .png extension.
+    Validate template bytes and return an RGB image.
 
-    NOTE: This is a first-pass filter.  We also validate actual
-    file content (magic bytes) after upload — see validate_image().
+    Checks magic bytes, then reads only the header to enforce the
+    pixel limit before decoding (decompression-bomb protection).
     """
-    return (
-        "." in filename
-        and filename.rsplit(".", 1)[1].lower() in ALLOWED_IMAGE_EXTENSIONS
-    )
-
-
-def allowed_excel(filename: str) -> bool:
-    """Check that *filename* has a .xlsx extension."""
-    return (
-        "." in filename
-        and filename.rsplit(".", 1)[1].lower() in ALLOWED_EXCEL_EXTENSIONS
-    )
-
-
-def validate_image(file_path: str) -> bool:
-    """
-    Verify the file at *file_path* is actually a PNG by reading
-    its magic bytes (file header).
-
-    WHY:
-    - An attacker can rename malware.exe → malware.png.
-    - Checking the extension alone is not sufficient.
-    - We compare against the exact PNG file signature.
-    """
-    png_signature = b"\x89PNG\r\n\x1a\n"
+    if not (data.startswith(PNG_MAGIC) or data.startswith(JPEG_MAGIC)):
+        raise UploadError("Template must be a PNG or JPEG image.")
     try:
-        with open(file_path, "rb") as f:
-            header = f.read(8)
-    except OSError:
-        return False
+        with Image.open(io.BytesIO(data)) as probe:
+            width, height = probe.size
+            if width * height > max_pixels:
+                raise UploadError(
+                    f"Template is {width}×{height} pixels; the maximum is "
+                    f"{max_pixels // 1_000_000} megapixels."
+                )
+            if width < min_side or height < min_side:
+                raise UploadError(f"Template must be at least {min_side}×{min_side} pixels.")
+            probe.verify()
+        img = Image.open(io.BytesIO(data))
+        img.load()
+    except UploadError:
+        raise
+    except (UnidentifiedImageError, OSError, SyntaxError, Image.DecompressionBombError) as exc:
+        logger.info("Rejected template image: %s", exc.__class__.__name__)
+        raise UploadError("The template image is corrupt or unsupported.") from None
 
-    if header != png_signature:
-        logger.warning(
-            "Image validation failed for %s: invalid PNG signature",
-            file_path,
-        )
-        return False
-    return True
+    # Flatten transparency onto white and drop metadata.
+    if img.mode in ("RGBA", "LA", "P"):
+        img = img.convert("RGBA")
+        background = Image.new("RGB", img.size, (255, 255, 255))
+        background.paste(img, mask=img.split()[-1])
+        return background
+    return img.convert("RGB")
 
 
-def validate_excel_magic(file_path: str) -> bool:
-    """
-    Verify the file at *file_path* starts with the ZIP magic bytes
-    (PK\\x03\\x04), since .xlsx files are ZIP archives.
-
-    WHY:
-    - Prevents uploading a CSV or script renamed to .xlsx.
-    """
+def validate_xlsx(path: str, max_uncompressed: int) -> None:
+    """Confirm the file is a real .xlsx and not a zip bomb."""
+    with open(path, "rb") as fh:
+        if fh.read(4) != ZIP_MAGIC:
+            raise UploadError("The spreadsheet is not a valid .xlsx file.")
     try:
-        with open(file_path, "rb") as f:
-            header = f.read(4)
-        return header == b"PK\x03\x04"
-    except OSError:
-        return False
+        with zipfile.ZipFile(path) as zf:
+            names = set(zf.namelist())
+            if "[Content_Types].xml" not in names or "xl/workbook.xml" not in names:
+                raise UploadError("The spreadsheet is not a valid .xlsx file.")
+            total = sum(info.file_size for info in zf.infolist())
+            if total > max_uncompressed:
+                raise UploadError("The spreadsheet is too large once decompressed.")
+    except zipfile.BadZipFile:
+        raise UploadError("The spreadsheet is corrupt.") from None
 
 
-def safe_create_directory(base: str, *parts: str) -> str:
-    """
-    Create a directory under *base* using the supplied *parts*,
-    and verify the result is actually inside *base*.
-
-    RISK: Path traversal.
-    MITIGATION:
-    - We resolve both paths to absolute and check that the result
-      starts with the base.
-    - Parts are converted to strings (UUIDs) before joining — no
-      user input reaches the filesystem.
-
-    Returns the absolute path of the created directory.
-    """
-    # Convert everything to strings (handles UUID objects)
-    str_parts = [str(p) for p in parts]
-    target = os.path.join(base, *str_parts)
-    target = os.path.realpath(target)
-    base = os.path.realpath(base)
-
-    if not target.startswith(base):
-        raise ValueError("Path traversal detected!")
-
-    os.makedirs(target, exist_ok=True)
-    return target
-
-
-def generate_safe_filename(extension: str = "png") -> str:
-    """
-    Generate a random UUID-based filename.
-
-    WHY:
-    - User-supplied filenames can contain path separators,
-      null bytes, or very long strings.
-    - A UUID filename is guaranteed safe.
-    """
-    return f"{uuid.uuid4()}.{extension}"
-
-
-def cleanup_file(path: str) -> None:
-    """
-    Remove a file if it exists.  Silently ignores missing files.
-
-    Used to clean up temporary uploads after processing.
-    """
-    try:
-        if os.path.isfile(path):
-            os.remove(path)
-            logger.debug("Cleaned up file: %s", path)
-    except OSError as e:
-        logger.error("Failed to clean up %s: %s", path, e)
+def write_bytes(path: str, data: bytes) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as fh:
+        fh.write(data)

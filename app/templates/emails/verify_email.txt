@@ -1,0 +1,7 @@
+Hi {{ user.issuer_name }},
+
+Please confirm your email address to start issuing certificates:
+
+{{ link }}
+
+If you didn't create an account on {{ app_name }}, you can ignore this email.

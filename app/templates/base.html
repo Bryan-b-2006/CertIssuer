@@ -1,72 +1,84 @@
 <!DOCTYPE html>
 <!--
-  base.html — Master layout template
-  ====================================
-  Every page extends this template, which ensures:
-  - Consistent HTML structure
-  - Single place for CSS/JS includes
-  - Autoescaping is ON by default (Jinja2 default) to prevent XSS
-  - CSRF meta tag available for any AJAX POST requests
-  - Flash messages displayed consistently
-
-  SECURITY NOTES:
-  - Jinja2 autoescaping prevents reflected XSS.  Any variable
-    rendered with {{ var }} is HTML-escaped automatically.
-  - The csrf_token() call produces a hidden token for forms.
-  - Content-Security-Policy can be added via Nginx headers.
+  base.html — Master layout
+  - Jinja2 autoescaping is on: {{ var }} is HTML-escaped.
+  - No inline scripts: the CSP only allows scripts from /static.
 -->
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}CertIssuer{% endblock %}</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>{% block title %}{{ app_name }}{% endblock %}</title>
+    <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
+    <link rel="stylesheet" href="{{ asset('style.css') }}">
     {% block extra_head %}{% endblock %}
 </head>
 <body>
-    <!-- ── Navigation bar ───────────────────────────────────────── -->
-    <nav class="navbar">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <nav class="navbar" aria-label="Main">
         <div class="nav-brand">
-            <a href="{{ url_for('certificates.dashboard') if session.get('user_id') else url_for('auth.login') }}">
-                🎓 CertIssuer
+            <a href="{{ url_for('certificates.dashboard') if current_user else url_for('pages.landing') }}">
+                <img src="{{ asset('favicon.svg') }}" alt="" width="24" height="24"> {{ app_name }}
             </a>
         </div>
-        <div class="nav-links">
-            {% if session.get('user_id') %}
-                <span class="nav-user">{{ session.get('username', '') }}</span>
+        <button class="nav-toggle" type="button" aria-label="Toggle menu" aria-expanded="false" data-nav-toggle>&#9776;</button>
+        <div class="nav-links" data-nav-links>
+            {% if current_user %}
                 <a href="{{ url_for('certificates.dashboard') }}">Dashboard</a>
-                <a href="{{ url_for('certificates.upload') }}">New Batch</a>
+                <a href="{{ url_for('certificates.upload') }}">New batch</a>
                 <a href="{{ url_for('verify.verify_page') }}">Verify</a>
-                <a href="{{ url_for('auth.logout') }}" class="btn-logout">Logout</a>
+                <a href="{{ url_for('account.settings') }}" class="nav-user">{{ current_user.issuer_name }}</a>
+                <form method="POST" action="{{ url_for('auth.logout') }}" class="inline-form">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-small btn-logout">Log out</button>
+                </form>
             {% else %}
-                <a href="{{ url_for('auth.login') }}">Login</a>
-                <a href="{{ url_for('auth.register') }}">Register</a>
+                <a href="{{ url_for('verify.verify_page') }}">Verify a certificate</a>
+                <a href="{{ url_for('auth.login') }}">Log in</a>
+                <a href="{{ url_for('auth.register') }}" class="btn btn-primary btn-small">Sign up free</a>
             {% endif %}
         </div>
     </nav>
 
-    <!-- ── Flash messages (success / error / warning / info) ────── -->
-    <div class="container">
+    {% if current_user and config.REQUIRE_EMAIL_VERIFICATION and not current_user.email_verified %}
+    <div class="banner banner-warning" role="status">
+        {% if current_user.email %}
+            Please confirm your email address ({{ current_user.email }}) to start creating certificates.
+            <form method="POST" action="{{ url_for('auth.resend_verification') }}" class="inline-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="link-button">Resend email</button>
+            </form>
+        {% else %}
+            Add an email address in <a href="{{ url_for('account.settings') }}">Account settings</a> to start creating certificates.
+        {% endif %}
+    </div>
+    {% endif %}
+
+    <main id="main" class="container {% block container_class %}{% endblock %}">
         {% with messages = get_flashed_messages(with_categories=true) %}
-            {% if messages %}
-                {% for category, message in messages %}
-                    <div class="alert alert-{{ category }}">
-                        {{ message }}
-                        <button class="alert-close" onclick="this.parentElement.remove()">×</button>
-                    </div>
-                {% endfor %}
-            {% endif %}
+            {% for category, message in messages %}
+                <div class="alert alert-{{ category }}" role="alert">
+                    {{ message }}
+                    <button class="alert-close" type="button" aria-label="Dismiss" data-dismiss>&times;</button>
+                </div>
+            {% endfor %}
         {% endwith %}
 
-        <!-- ── Page content (filled by child templates) ─────────── -->
         {% block content %}{% endblock %}
-    </div>
+    </main>
 
-    <!-- ── Footer ───────────────────────────────────────────────── -->
     <footer class="footer">
-        <p>CertIssuer &mdash; Secure Certificate Generation</p>
+        <p>
+            {{ app_name }} &middot;
+            <a href="{{ url_for('verify.verify_page') }}">Verify</a> &middot;
+            <a href="{{ url_for('pages.terms') }}">Terms</a> &middot;
+            <a href="{{ url_for('pages.privacy') }}">Privacy</a> &middot;
+            <a href="{{ url_for('pages.report') }}">Report abuse</a>
+        </p>
     </footer>
 
+    <script src="{{ asset('js/app.js') }}"></script>
     {% block extra_js %}{% endblock %}
 </body>
 </html>

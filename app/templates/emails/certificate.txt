@@ -1,0 +1,8 @@
+Hi {{ cert.participant_name }},
+
+Congratulations! {{ issuer }} has issued you a certificate for "{{ batch.display_name }}". It is attached to this email.
+
+View, share or verify it here:
+{{ public_url }}
+
+Certificate ID: {{ cert.verification_code }}

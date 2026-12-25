@@ -18,6 +18,8 @@ env/
 
 # Environment variables (NEVER commit secrets)
 .env
+.env.*
+!.env.example
 
 # Uploaded files and generated certificates
 storage/
@@ -42,3 +44,22 @@ app/EC2_DEPLOY_TUTORIAL.txt
 
 # Security audit documentation (internal review only)
 SECURITY_AUDIT/
+
+# Local mail output (MAIL_BACKEND=file), tool caches
+instance/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Local databases and backups (backup.sh output, pg_dump files)
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+*.sql.gz
+backups/
+
+# Claude Code local settings
+.claude/settings.local.json

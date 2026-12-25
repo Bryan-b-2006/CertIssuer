@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Privacy Policy — {{ app_name }}{% endblock %}
+
+{% block content %}
+<article class="legal">
+    <h1>Privacy Policy</h1>
+    <p class="legal-note">Template text: the operator of this service must review it and adapt it (for example for GDPR or India's DPDP Act) before launch.</p>
+
+    <h2>What we collect</h2>
+    <ul>
+        <li><strong>Issuers</strong>: username, email address, optional display name, a bcrypt hash of your password, and the files you upload.</li>
+        <li><strong>Recipients</strong>: the spreadsheet values the issuer places on certificates (for example names and course titles), and email addresses if the issuer provides them.</li>
+        <li><strong>Technical data</strong>: IP addresses and request logs, kept briefly for security and abuse prevention.</li>
+    </ul>
+
+    <h2>How we use it</h2>
+    <ul>
+        <li>To generate, store, deliver and verify certificates.</li>
+        <li>To send account emails (confirmation and password reset) and, when the issuer asks, certificate emails to recipients.</li>
+        <li>To protect the service against abuse.</li>
+    </ul>
+
+    <h2>What is public</h2>
+    <p>Anyone with a certificate ID can see the recipient name, batch name, issuer display name and issue date, plus
+       the certificate image unless it has been revoked or deleted. Email addresses and usernames are never shown.</p>
+
+    <h2>Retention</h2>
+    <ul>
+        <li>Uploaded spreadsheets are deleted once certificates are generated. Unfinished drafts are deleted after {{ config.DRAFT_TTL_HOURS }} hours.</li>
+        <li>Certificate files are kept until the issuer deletes the batch or their account.</li>
+        <li>Verification records are kept until the issuer deletes their account.</li>
+    </ul>
+
+    <h2>Your rights</h2>
+    <p>Issuers can update or delete their data from Account settings. Recipients who want a certificate removed
+       should contact its issuer, or write to <a href="mailto:{{ support_email }}">{{ support_email }}</a>.</p>
+
+    <h2>Cookies</h2>
+    <p>We use one essential session cookie to keep you logged in. We do not use advertising or analytics cookies.</p>
+</article>
+{% endblock %}

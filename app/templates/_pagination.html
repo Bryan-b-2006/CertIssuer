@@ -1,0 +1,12 @@
+{# Usage: {% set endpoint = 'x.y' %}{% set endpoint_args = {...} %}{% include "_pagination.html" %} #}
+{% if pagination.pages > 1 %}
+<nav class="pagination" aria-label="Pagination">
+    {% if pagination.has_prev %}
+        <a class="btn btn-small" href="{{ url_for(endpoint, page=pagination.prev_num, q=q or None, **endpoint_args) }}">&larr; Previous</a>
+    {% endif %}
+    <span class="muted">Page {{ pagination.page }} of {{ pagination.pages }}</span>
+    {% if pagination.has_next %}
+        <a class="btn btn-small" href="{{ url_for(endpoint, page=pagination.next_num, q=q or None, **endpoint_args) }}">Next &rarr;</a>
+    {% endif %}
+</nav>
+{% endif %}

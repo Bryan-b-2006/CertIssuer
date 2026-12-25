@@ -1,21 +1,31 @@
 #!/usr/bin/env bash
+# start_app.sh — run CertIssuer locally (Linux/macOS/Git Bash).
+#   ./start_app.sh            install deps, migrate, start dev server (+ inline job worker)
 set -euo pipefail
 
-# Always run from the project root regardless of where script is invoked from.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
-if [[ ! -d "venv" ]]; then
-  echo "Error: venv directory not found at $SCRIPT_DIR/venv"
-  echo "Create it first: python3 -m venv venv"
-  exit 1
+VENV=""
+for candidate in .venv venv; do
+    if [[ -d "$candidate" ]]; then VENV="$candidate"; break; fi
+done
+if [[ -z "$VENV" ]]; then
+    echo "Creating virtual environment in .venv"
+    python3 -m venv .venv
+    VENV=.venv
 fi
 
-# Activate virtual environment.
-source "venv/bin/activate"
+if [[ -f "$VENV/bin/activate" ]]; then
+    # shellcheck disable=SC1090,SC1091
+    source "$VENV/bin/activate"
+else
+    # shellcheck disable=SC1090,SC1091
+    source "$VENV/Scripts/activate"   # Git Bash on Windows
+fi
 
-# Install/upgrade dependencies on every run.
-pip install --upgrade -r requirements.txt
+[[ -f .env ]] || { cp .env.example .env; echo "Created .env from .env.example: review it."; }
 
-# Start Flask app.
-python3 run.py
+pip install --quiet -r requirements.txt
+flask --app wsgi db upgrade
+python run.py

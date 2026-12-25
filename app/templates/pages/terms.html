@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Terms of Service — {{ app_name }}{% endblock %}
+
+{% block content %}
+<article class="legal">
+    <h1>Terms of Service</h1>
+    <p class="legal-note">Template text: the operator of this service must review it and adapt it to their jurisdiction before launch.</p>
+
+    <h2>1. The service</h2>
+    <p>{{ app_name }} lets registered users ("issuers") generate certificate images and documents from their own
+       designs and recipient data, and lets anyone verify those certificates by ID.</p>
+
+    <h2>2. Your account</h2>
+    <ul>
+        <li>You must give accurate registration details and keep your password secure.</li>
+        <li>You are responsible for everything done through your account.</li>
+        <li>We may suspend accounts that break these terms.</li>
+    </ul>
+
+    <h2>3. Acceptable use</h2>
+    <p>You may only issue certificates you are authorised to issue. You must not:</p>
+    <ul>
+        <li>impersonate a school, university, employer, government body or any other organisation;</li>
+        <li>create certificates for qualifications, courses or events that did not take place;</li>
+        <li>upload content you do not have rights to, or content that is unlawful, hateful or deceptive;</li>
+        <li>upload personal data of recipients without a lawful basis to process it;</li>
+        <li>attempt to disrupt, overload or gain unauthorised access to the service.</li>
+    </ul>
+
+    <h2>4. Your content</h2>
+    <p>You keep ownership of the designs and data you upload. You grant us the limited rights needed to store,
+       process and display them to run the service, including showing recipient names, batch names and your
+       display name on public verification pages.</p>
+
+    <h2>5. Verification records</h2>
+    <p>Deleting a batch removes its files but keeps verification records, so certificates you issued keep
+       verifying. Deleting your account removes all of your data, including verification records.</p>
+
+    <h2>6. Limits and availability</h2>
+    <p>Free usage is subject to the limits shown in your account. The service is provided "as is", without
+       warranties, and we may change or discontinue features.</p>
+
+    <h2>7. Contact</h2>
+    <p>Questions: <a href="mailto:{{ support_email }}">{{ support_email }}</a>.</p>
+</article>
+{% endblock %}

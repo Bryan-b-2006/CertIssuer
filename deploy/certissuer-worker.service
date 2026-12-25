@@ -1,0 +1,43 @@
+# ============================================================================
+# systemd unit for the CertIssuer background job worker
+# ============================================================================
+# Renders certificates, sends emails and runs hourly cleanup.
+# Location: /etc/systemd/system/certissuer-worker.service
+#
+#   sudo systemctl enable --now certissuer-worker
+#   journalctl -u certissuer-worker -f
+#
+# Run more than one worker by copying this unit (e.g. certissuer-worker@.service);
+# jobs are claimed with FOR UPDATE SKIP LOCKED so workers never collide.
+# ============================================================================
+
+[Unit]
+Description=CertIssuer background job worker
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/home/ubuntu/certissuer
+Environment="FLASK_ENV=production"
+EnvironmentFile=/etc/certissuer/certissuer.env
+ExecStart=/home/ubuntu/certissuer/venv/bin/flask --app wsgi worker
+# SIGTERM lets the worker finish its current job before exiting.
+KillSignal=SIGTERM
+TimeoutStopSec=120
+Restart=always
+RestartSec=5
+UMask=027
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,192 @@
+{% extends "base.html" %}
+{% block title %}Design — {{ batch.display_name }} — {{ app_name }}{% endblock %}
+{% block container_class %}container-wide{% endblock %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="{{ url_for('pages.fonts_css') }}">
+<link rel="stylesheet" href="{{ asset('css/editor.css') }}">
+{% endblock %}
+
+{% block content %}
+{% set step = 2 %}{% include "_steps.html" %}
+<div class="editor-wrapper">
+    <div class="editor-main">
+        <h1 class="editor-title">Design your certificate</h1>
+        <p class="editor-subtitle">
+            Drag boxes to position them and drag the corner handle to resize. Arrow keys nudge the selected box (hold Shift for bigger steps).
+            The canvas is an approximation; use <strong>Preview</strong> to see the exact output.
+        </p>
+
+        <div class="canvas-container" id="canvas">
+            <img id="templateImg" class="template-img" src="{{ editor_data.templateUrl }}" alt="Certificate template" draggable="false">
+            <div class="guide-line guide-h" id="guideH"></div>
+            <div class="guide-line guide-v" id="guideV"></div>
+        </div>
+
+        <section class="card preview-panel" id="previewPanel" hidden>
+            <div class="preview-head">
+                <h3>Exact preview</h3>
+                <button type="button" class="btn btn-small" id="closePreview">Close</button>
+            </div>
+            <ul class="preview-warnings" id="previewWarnings"></ul>
+            <img id="previewImg" alt="Rendered certificate preview">
+        </section>
+    </div>
+
+    <aside class="editor-sidebar">
+        <form method="POST" action="{{ url_for('certificates.generate', batch_id=batch.id) }}" id="configForm">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="layout" id="layoutInput">
+
+            <div class="sidebar-card">
+                <h3>Batch</h3>
+                <div class="form-group">
+                    <label for="batchName">Name</label>
+                    <input type="text" id="batchName" name="name" maxlength="120" value="{{ batch.name or '' }}" required>
+                </div>
+                <div class="form-group">
+                    <label for="outputFormat">Output format</label>
+                    <select id="outputFormat">
+                        <option value="png">PNG image</option>
+                        <option value="pdf">PDF document (+ PNG)</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="emailColumn">Email column <span class="optional">(optional)</span></label>
+                    <select id="emailColumn"><option value="">None, don't email</option></select>
+                    <small class="form-help">Lets you email each recipient their certificate later.</small>
+                </div>
+            </div>
+
+            <div class="sidebar-card">
+                <h3>Text fields</h3>
+                <div class="field-list" id="fieldList" role="listbox" aria-label="Text fields"></div>
+                <button type="button" class="btn btn-small" id="addField">+ Add text field</button>
+            </div>
+
+            <div class="sidebar-card" id="fieldProps">
+                <h3 id="fieldPropsTitle">Selected field</h3>
+                <div class="form-group">
+                    <label for="fieldColumn">Spreadsheet column</label>
+                    <select id="fieldColumn"></select>
+                </div>
+                <div class="form-group">
+                    <span class="label" id="fontLabel">Font</span>
+                    <div class="font-picker" id="fontPicker">
+                        <button type="button" class="font-picker-btn" id="fontPickerBtn"
+                                aria-haspopup="listbox" aria-expanded="false" aria-labelledby="fontLabel fontPickerName">
+                            <img id="fontPickerImg" alt="" class="font-preview">
+                            <span id="fontPickerName" class="sr-only"></span>
+                            <span class="caret" aria-hidden="true">&#9662;</span>
+                        </button>
+                        <div class="font-picker-panel" id="fontPickerPanel" hidden>
+                            <input type="search" id="fontSearch" placeholder="Search fonts…" aria-label="Search fonts" autocomplete="off">
+                            <div class="font-picker-tabs" id="fontTabs" role="group" aria-label="Font categories"></div>
+                            <ul class="font-picker-list" id="fontList" role="listbox" aria-labelledby="fontLabel"></ul>
+                        </div>
+                    </div>
+                    <select id="fieldFont" hidden aria-hidden="true" tabindex="-1"></select>
+                </div>
+                <div class="form-group">
+                    <label for="fieldSize">Font size (px)</label>
+                    <div class="range-row">
+                        <input type="range" id="fieldSizeRange" min="8" max="400" aria-label="Font size slider">
+                        <input type="number" id="fieldSize" min="8" max="400" class="num-input">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <span class="label">Style</span>
+                    <div class="style-group" role="group" aria-label="Text style">
+                        <button type="button" class="style-btn" data-style="bold" aria-label="Bold" title="Bold"><strong>B</strong></button>
+                        <button type="button" class="style-btn" data-style="italic" aria-label="Italic" title="Italic"><em>I</em></button>
+                        <button type="button" class="style-btn" data-style="uppercase" aria-label="Uppercase" title="UPPERCASE">AA</button>
+                        <button type="button" class="style-btn" data-style="shadow" aria-label="Shadow" title="Soft shadow"><span class="shadow-icon">S</span></button>
+                    </div>
+                    <small class="form-help" id="styleHint" hidden>This font has no bold or italic version.</small>
+                </div>
+                <div class="form-group">
+                    <span class="label">Alignment</span>
+                    <div class="align-group" role="group" aria-label="Text alignment">
+                        <button type="button" class="align-btn" data-align="left" aria-label="Align left">&#8676;</button>
+                        <button type="button" class="align-btn" data-align="center" aria-label="Align centre">&#8596;</button>
+                        <button type="button" class="align-btn" data-align="right" aria-label="Align right">&#8677;</button>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="fieldColor">Text colour</label>
+                    <div class="color-row">
+                        <input type="color" id="fieldColor">
+                        <button type="button" class="btn btn-small eyedropper" data-eyedropper="fieldColor" hidden title="Pick a colour from your design">Pick from design</button>
+                    </div>
+                    <div class="swatches" data-swatches="fieldColor" role="group" aria-label="Preset text colours"></div>
+                </div>
+                <div class="form-group">
+                    <label for="fieldSpacing">Letter spacing (px)</label>
+                    <div class="range-row">
+                        <input type="range" id="fieldSpacingRange" min="0" max="60" aria-label="Letter spacing slider">
+                        <input type="number" id="fieldSpacing" min="0" max="200" class="num-input">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="fieldOutline">Outline (px)</label>
+                    <div class="range-row">
+                        <input type="range" id="fieldOutlineRange" min="0" max="30" aria-label="Outline width slider">
+                        <input type="number" id="fieldOutline" min="0" max="30" class="num-input">
+                    </div>
+                </div>
+                <div class="form-group" id="outlineColorGroup">
+                    <label for="fieldOutlineColor">Outline colour</label>
+                    <input type="color" id="fieldOutlineColor">
+                    <div class="swatches" data-swatches="fieldOutlineColor" role="group" aria-label="Preset outline colours"></div>
+                </div>
+                <div class="form-check">
+                    <input type="checkbox" id="fieldFit">
+                    <label for="fieldFit">Shrink long text to fit the box</label>
+                </div>
+                <button type="button" class="btn btn-small btn-danger" id="removeField">Remove field</button>
+            </div>
+            <div class="sidebar-card" id="noFieldHint" hidden>
+                <p class="muted small">Select a text field on the canvas to edit its style.</p>
+            </div>
+
+            <div class="sidebar-card">
+                <h3>Verification</h3>
+                <div class="form-check">
+                    <input type="checkbox" id="qrEnabled">
+                    <label for="qrEnabled">QR code linking to the certificate page</label>
+                </div>
+                <div class="form-check">
+                    <input type="checkbox" id="codeEnabled">
+                    <label for="codeEnabled">Print the certificate ID</label>
+                </div>
+                <div class="form-row" id="codeOptions">
+                    <div class="form-group half">
+                        <label for="codeSize">ID text size</label>
+                        <input type="number" id="codeSize" min="8" max="100" class="num-input">
+                    </div>
+                    <div class="form-group half">
+                        <label for="codeColor">ID colour</label>
+                        <input type="color" id="codeColor">
+                    </div>
+                </div>
+            </div>
+
+            <div class="sidebar-card">
+                <div class="form-group">
+                    <label for="previewRow">Preview row</label>
+                    <select id="previewRow"></select>
+                </div>
+                <button type="button" class="btn btn-block" id="previewBtn">Preview exact output</button>
+                <button type="submit" class="btn btn-primary btn-block btn-generate" id="generateBtn">Generate certificates</button>
+            </div>
+        </form>
+    </aside>
+</div>
+
+<script type="application/json" id="editorData">{{ editor_data | tojson }}</script>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ asset('js/editor.js') }}"></script>
+<script src="{{ asset('js/font-picker.js') }}"></script>
+{% endblock %}

@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block title %}Account settings — {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="narrow">
+    <h1>Account settings</h1>
+
+    <section class="card">
+        <h2>Usage this month</h2>
+        {% include "_usage.html" %}
+    </section>
+
+    <section class="card">
+        <h2>Profile</h2>
+        <p class="muted">Username: <strong>{{ current_user.username }}</strong></p>
+        <form method="POST" action="{{ url_for('account.update_profile') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="form-group">
+                <label for="display_name">Organisation / display name</label>
+                <input type="text" id="display_name" name="display_name" maxlength="120"
+                       value="{{ current_user.display_name or '' }}" placeholder="{{ current_user.username }}">
+                <small class="form-help">Shown publicly as the issuer of your certificates.</small>
+            </div>
+            <button type="submit" class="btn btn-primary">Save profile</button>
+        </form>
+    </section>
+
+    <section class="card">
+        <h2>Email</h2>
+        <p class="muted">
+            {% if current_user.email %}
+                Current: <strong>{{ current_user.email }}</strong>
+                {% if current_user.email_verified %}<span class="badge badge-success">verified</span>
+                {% else %}<span class="badge badge-warning">not verified</span>{% endif %}
+            {% else %}
+                No email address on file. Add one to receive password-reset links.
+            {% endif %}
+        </p>
+        {% if current_user.email and not current_user.email_verified %}
+        <form method="POST" action="{{ url_for('auth.resend_verification') }}" class="mb">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-small">Resend confirmation email</button>
+        </form>
+        {% endif %}
+        <form method="POST" action="{{ url_for('account.update_email') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="form-row">
+                <div class="form-group half">
+                    <label for="email">New email</label>
+                    <input type="email" id="email" name="email" required maxlength="254" autocomplete="email">
+                </div>
+                <div class="form-group half">
+                    <label for="email_password">Current password</label>
+                    <input type="password" id="email_password" name="password" required autocomplete="current-password">
+                </div>
+            </div>
+            <button type="submit" class="btn">{{ 'Change email' if current_user.email else 'Add email' }}</button>
+        </form>
+    </section>
+
+    <section class="card">
+        <h2>Password</h2>
+        <form method="POST" action="{{ url_for('account.update_password') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="form-group">
+                <label for="current_password">Current password</label>
+                <input type="password" id="current_password" name="current_password" required autocomplete="current-password">
+            </div>
+            <div class="form-row">
+                <div class="form-group half">
+                    <label for="new_password">New password</label>
+                    <input type="password" id="new_password" name="new_password" required minlength="8" maxlength="72" autocomplete="new-password">
+                </div>
+                <div class="form-group half">
+                    <label for="confirm_password">Confirm new password</label>
+                    <input type="password" id="confirm_password" name="confirm_password" required minlength="8" maxlength="72" autocomplete="new-password">
+                </div>
+            </div>
+            <button type="submit" class="btn">Change password</button>
+            <small class="form-help">Changing your password logs out all other devices.</small>
+        </form>
+    </section>
+
+    <section class="card card-danger">
+        <h2>Delete account</h2>
+        <p>This permanently deletes your account, every batch, every certificate file <strong>and all verification
+            records</strong>. Certificates you issued will no longer verify. This cannot be undone.</p>
+        <form method="POST" action="{{ url_for('account.delete_account') }}" data-confirm="Permanently delete your account and all of its data?">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="form-row">
+                <div class="form-group half">
+                    <label for="delete_password">Password</label>
+                    <input type="password" id="delete_password" name="password" required autocomplete="current-password">
+                </div>
+                <div class="form-group half">
+                    <label for="confirm">Type DELETE to confirm</label>
+                    <input type="text" id="confirm" name="confirm" required autocomplete="off">
+                </div>
+            </div>
+            <button type="submit" class="btn btn-danger">Delete my account</button>
+        </form>
+    </section>
+</div>
+{% endblock %}

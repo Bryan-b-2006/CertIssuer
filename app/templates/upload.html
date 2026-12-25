@@ -1,46 +1,37 @@
 {% extends "base.html" %}
-{% block title %}Upload Files — CertIssuer{% endblock %}
+{% block title %}New batch — {{ app_name }}{% endblock %}
 
 {% block content %}
-<!--
-  upload.html — File upload form (Step 1)
-  ========================================
-  SECURITY NOTES:
-  - enctype="multipart/form-data" is required for file uploads.
-  - accept=".png" and accept=".xlsx" provide a UX hint to the
-    browser file picker, but server-side validation is the real
-    enforcement.
-  - CSRF token is included.
--->
+{% set step = 1 %}{% include "_steps.html" %}
 <div class="upload-container">
-    <h1>Step 1: Upload Files</h1>
-    <p class="subtitle">Upload your certificate template (PNG) and participant list (Excel .xlsx).</p>
+    <h1>Upload your files</h1>
+    <p class="subtitle">A certificate design and a spreadsheet with one row per recipient.</p>
 
-    <form method="POST"
-          action="{{ url_for('certificates.upload') }}"
-          enctype="multipart/form-data">
+    <form method="POST" action="{{ url_for('certificates.upload') }}" enctype="multipart/form-data" data-busy-on-submit>
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
         <div class="form-group">
-            <label for="template">Certificate Template (PNG, max 5 MB)</label>
-            <input type="file" id="template" name="template"
-                   accept=".png" required>
-            <small class="form-help">
-                Upload a PNG image that will be used as the certificate background.
-            </small>
+            <label for="name">Batch name</label>
+            <input type="text" id="name" name="name" maxlength="120" value="{{ name or '' }}"
+                   placeholder="e.g. Python Workshop — March 2026">
+            <small class="form-help">Shown to recipients and on the verification page.</small>
         </div>
 
         <div class="form-group">
-            <label for="excel">Participant List (Excel .xlsx, max 2 MB)</label>
-            <input type="file" id="excel" name="excel"
-                   accept=".xlsx" required>
-            <small class="form-help">
-                First row must contain column headers.
-                Maximum 300 participants per batch.
-            </small>
+            <label for="template">Certificate design (PNG or JPEG, max {{ config.MAX_TEMPLATE_SIZE // (1024 * 1024) }} MB)</label>
+            <input type="file" id="template" name="template" accept=".png,.jpg,.jpeg,image/png,image/jpeg" required>
+            <small class="form-help">Export your design from Canva, Figma or PowerPoint with the name area left blank.
+                At least {{ config.MIN_TEMPLATE_SIDE }}×{{ config.MIN_TEMPLATE_SIDE }} px; around 2000 px wide prints well.</small>
         </div>
 
-        <button type="submit" class="btn btn-primary">Upload & Continue</button>
+        <div class="form-group">
+            <label for="data">Recipients (.xlsx or .csv, max {{ config.MAX_EXCEL_SIZE // (1024 * 1024) }} MB)</label>
+            <input type="file" id="data" name="data" accept=".xlsx,.csv" required>
+            <small class="form-help">The first row must be column headers, e.g. <em>Name, Course, Email</em>.
+                Up to {{ config.MAX_BATCH_SIZE }} rows per batch. Add an email column to send certificates directly.</small>
+        </div>
+
+        <button type="submit" class="btn btn-primary">Upload &amp; continue</button>
     </form>
 </div>
 {% endblock %}

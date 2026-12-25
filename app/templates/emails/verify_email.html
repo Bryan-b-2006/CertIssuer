@@ -1,0 +1,8 @@
+{% extends "emails/_layout.html" %}
+{% block body %}
+<p>Hi {{ user.issuer_name }},</p>
+<p>Please confirm your email address to start issuing certificates.</p>
+<p style="margin:24px 0;"><a href="{{ link }}" style="background:#2563eb;color:#ffffff;padding:10px 18px;border-radius:6px;text-decoration:none;display:inline-block;">Confirm email address</a></p>
+<p style="font-size:13px;color:#64748b;">Or paste this link into your browser:<br>{{ link }}</p>
+<p style="font-size:13px;color:#64748b;">If you didn't create an account, you can ignore this email.</p>
+{% endblock %}
